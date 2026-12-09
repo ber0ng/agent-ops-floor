@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AGENTS, type AgentId, type OpsEvent } from "@ops-floor/shared";
-import { CORRIDOR, cabinDoor, loungeSpot, seat, type Pos } from "./layout";
+import { CORRIDOR, cabinDoor, deskSide, loungeSpot, seat, type Pos } from "./layout";
 
 const ids = Object.keys(AGENTS) as AgentId[];
 const SPEED = 2.5; // tiles per second
@@ -25,7 +25,24 @@ function route(e: OpsEvent): Pos[] | null {
     }
 }
 
-type Frame = { pos: Record<AgentId, Pos>; moving: Record<AgentId, boolean> };
+const near = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05;
+
+// Insert side-of-desk waypoints whenever a path leaves or enters the seat
+function aroundDesk(id: AgentId, from: Pos, path: Pos[]): Pos[] {
+    const home = seat(id);
+    const [behind, front] = deskSide(id);
+    const out: Pos[] = [];
+    let cur = from;
+    for (const p of path) {
+        if (near(cur, home) && !near(p, home)) out.push(behind, front);
+        if (near(p, home) && !near(cur, home)) out.push(front, behind);
+        out.push(p);
+        cur = p;
+    }
+    return out;
+}
+
+type Frame ={ pos: Record<AgentId, Pos>; moving: Record<AgentId, boolean> };
 
 const atDesks = (): Frame => ({
     pos: Object.fromEntries(ids.map(id => [id, seat(id)])) as Record<AgentId, Pos>,
@@ -43,14 +60,14 @@ export function useAgentMotion(events: OpsEvent[]) {
         if (events.length === 0 && handled.current.size > 0) {
             // Scenario restarted: everyone back to their desks
             handled.current.clear();
-            ids.forEach(id => { queues.current[id] = [seat(id)]; });
+            ids.forEach(id => { queues.current[id] = aroundDesk(id, pos.current[id], [seat(id)]); });
             return;
         }
         for (const e of events) {
             if (handled.current.has(e.id)) continue;
             handled.current.add(e.id);
             const path = route(e);
-            if (path) queues.current[e.agentId] = [...path];
+            if (path) queues.current[e.agentId] = aroundDesk(e.agentId, pos.current[e.agentId], path);
         }
     }, [events]);
 

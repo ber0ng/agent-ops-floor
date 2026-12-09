@@ -22,8 +22,14 @@ export const DESKS: Record<AgentId, { x: number; y: number }> = {
 
 const ids = Object.keys(AGENTS) as AgentId[];
 
-// Where each agent stands at its desk
-export const seat = (id: AgentId): Pos => ({ x: DESKS[id].x + 1, y: DESKS[id].y + 1.6 });
+// Where each agent sits: on a chair just behind its desk, so the desk hides the legs
+export const seat = (id: AgentId): Pos => ({ x: DESKS[id].x + 1.3, y: DESKS[id].y - 0.1 });
+
+// Walk around the right end of the desk instead of through it: [behind, in front]
+export const deskSide = (id: AgentId): [Pos, Pos] => {
+    const { x, y } = DESKS[id];
+    return [{ x: x + 2.4, y: y - 0.1 }, { x: x + 2.4, y: y + 1.3 }];
+};
 
 // Spots outside the cabin, staggered so agents don't stack on each other
 export const cabinDoor = (id: AgentId): Pos => ({ x: 2.2 + ids.indexOf(id) * 0.35, y: 4.5 });
@@ -32,7 +38,7 @@ export const cabinDoor = (id: AgentId): Pos => ({ x: 2.2 + ids.indexOf(id) * 0.3
 export const loungeSpot = (id: AgentId): Pos => ({ x: 7.3 + ids.indexOf(id) * 0.55, y: 9.0 });
 
 // The corridor between the two rows of desks
-export const CORRIDOR: Pos[] = [{ x: 5.5, y: 4.3 }, { x: 11, y: 4.3 }];
+export const CORRIDOR: Pos[] = [{ x: 5.5, y: 3.7 }, { x: 11, y: 3.7 }];
 
 export const inCabin = (x: number, y: number) =>
     x >= CABIN.x && x < CABIN.x + CABIN.w && y >= CABIN.y && y < CABIN.y + CABIN.d;

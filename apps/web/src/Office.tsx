@@ -11,12 +11,26 @@ import {
   DESKS,
   ROWS,
   inCabin,
-  inLounge,
   iso,
   pts,
+  seat,
   up,
 } from "./layout";
 import { useAgentMotion } from "./motion";
+import { Avatar } from "./Avatar";
+import {
+  Bookshelf,
+  Chair,
+  CoffeeCounter,
+  Desk,
+  FilingCabinet,
+  FloorDecor,
+  FloorLamp,
+  Plant,
+  ServerRack,
+  Sofa,
+  Walls,
+} from "./Furniture";
 
 const STATUS_COLOR: Record<AgentStatus, string> = {
   idle: "#6b7280",
@@ -25,35 +39,6 @@ const STATUS_COLOR: Record<AgentStatus, string> = {
   done: "#22c55e",
   failed: "#ef4444",
 };
-
-type BoxProps = {
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-  h: number;
-  z?: number;
-  top: string;
-  left: string;
-  right: string;
-};
-
-function IsoBox({ x, y, w, d, h, z = 0, top, left, right }: BoxProps) {
-  const A = iso(x, y, z),
-    B = iso(x + w, y, z),
-    C = iso(x + w, y + d, z),
-    D = iso(x, y + d, z);
-  return (
-    <g>
-      <polygon points={pts(D, C, up(C, h), up(D, h))} fill={left} />
-      <polygon points={pts(C, B, up(B, h), up(C, h))} fill={right} />
-      <polygon
-        points={pts(up(A, h), up(B, h), up(C, h), up(D, h))}
-        fill={top}
-      />
-    </g>
-  );
-}
 
 const cabin = () => {
   const { x, y, w, d, h } = CABIN;
@@ -86,35 +71,6 @@ function CabinFront() {
   );
 }
 
-function Desk({ id, status }: { id: AgentId; status: AgentStatus }) {
-  const { x, y } = DESKS[id];
-  return (
-    <g>
-      <IsoBox
-        x={x}
-        y={y}
-        w={2}
-        d={1}
-        h={14}
-        top="#8b6b4a"
-        left="#5c4630"
-        right="#6e5439"
-      />
-      <IsoBox
-        x={x + 0.7}
-        y={y + 0.2}
-        w={0.6}
-        d={0.12}
-        h={16}
-        z={14}
-        top="#111827"
-        left="#1f2937"
-        right={status === "working" ? STATUS_COLOR.working : "#1f2937"}
-      />
-    </g>
-  );
-}
-
 type FigureProps = {
   id: AgentId;
   status: AgentStatus;
@@ -126,6 +82,7 @@ type FigureProps = {
   onSelect: (id: AgentId) => void;
 };
 
+/** The person: drawn in depth order with the furniture. */
 function AgentFigure({
   id,
   status,
@@ -145,26 +102,68 @@ function AgentFigure({
     >
       <title>{message ?? AGENTS[id].name}</title>
       <ellipse rx={12} ry={6} fill="rgba(0,0,0,.35)" />
+      <ellipse
+        className="status-ring"
+        rx={14}
+        ry={7}
+        fill="none"
+        stroke={STATUS_COLOR[status]}
+        strokeWidth={2.5}
+      />
       {selected && (
         <ellipse rx={18} ry={9} fill="none" stroke="#fff" strokeWidth={1.5} />
       )}
       <g className="figure">
-        <rect
-          className="body"
-          x={-8}
-          y={-26}
-          width={16}
-          height={22}
-          rx={6}
-          fill={STATUS_COLOR[status]}
-        />
-        <circle cy={-32} r={7} fill="#f1d3b3" />
+        <Avatar id={id} status={status} />
       </g>
+    </g>
+  );
+}
+
+/** Name tag + approval marker: drawn on top of everything so desks never hide them. */
+function AgentTag({
+  id,
+  status,
+  x,
+  y,
+  selected,
+  onSelect,
+}: Omit<FigureProps, "message" | "walking">) {
+  const [px, py] = iso(x, y);
+  const name = AGENTS[id].name;
+  const half = name.length * 3.1;
+  return (
+    <g
+      className={`agent status-${status}`}
+      transform={`translate(${px},${py})`}
+      onClick={() => onSelect(id)}
+    >
+      {selected && (
+        <rect
+          x={-half - 13}
+          y={9.5}
+          width={2 * half + 20}
+          height={14}
+          rx={7}
+          fill="rgba(59,130,246,.35)"
+          stroke="#93c5fd"
+        />
+      )}
+      <circle
+        className="status-ring"
+        cx={-half - 6}
+        cy={16.5}
+        r={3.5}
+        fill={STATUS_COLOR[status]}
+      />
+      <text y={20} textAnchor="middle" className="label">
+        {name}
+      </text>
       {status === "waiting_approval" && (
         <g className="marker">
-          <circle cy={-56} r={9} fill="#f59e0b" />
+          <circle cy={-58} r={9} fill="#f59e0b" />
           <text
-            y={-52}
+            y={-54}
             textAnchor="middle"
             fontSize={12}
             fontWeight={700}
@@ -174,9 +173,6 @@ function AgentFigure({
           </text>
         </g>
       )}
-      <text y={20} textAnchor="middle" className="label">
-        {AGENTS[id].name}
-      </text>
     </g>
   );
 }
@@ -188,6 +184,24 @@ type OfficeProps = {
   selected: AgentId | null;
   onSelect: (id: AgentId) => void;
 };
+
+type Item = { depth: number; key: string; el: ReactElement };
+
+// Static furniture; depth = x + y of the item's center (painter's order)
+const FURNITURE: Item[] = [
+  { depth: 0.9, key: "plant-corner", el: <Plant x={0.25} y={0.25} /> },
+  { depth: 5.6, key: "plant-window", el: <Plant x={5.15} y={0.2} /> },
+  { depth: 11.2, key: "bookshelf", el: <Bookshelf x={10.2} y={0.05} /> },
+  { depth: 5.4, key: "server-rack", el: <ServerRack x={0.05} y={4.6} /> },
+  { depth: 2.9, key: "plant-cabin", el: <Plant x={1.25} y={1.25} /> },
+  { depth: 6.0, key: "filing", el: <FilingCabinet x={4.4} y={1.15} /> },
+  { depth: 20.0, key: "coffee", el: <CoffeeCounter x={11.2} y={8.0} /> },
+  { depth: 16.2, key: "plant-lounge", el: <Plant x={6.3} y={9.35} /> },
+  { depth: 21.1, key: "lamp", el: <FloorLamp x={11.55} y={9.55} /> },
+  { depth: 7, key: "cabin-front", el: <CabinFront /> },
+  // Sofa is drawn last so it covers the agents' legs (looks like they're sitting)
+  { depth: 99, key: "sofa", el: <Sofa /> },
+];
 
 export function Office({
   status,
@@ -202,18 +216,17 @@ export function Office({
   const tiles = [];
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
+      // Wood planks, carpet inside the cabin
       const fill = inCabin(x, y)
-        ? "#24313f"
-        : inLounge(x, y)
-          ? "#272233"
-          : (x + y) % 2
-            ? "#1a1f29"
-            : "#1d2330";
+        ? "#22303f"
+        : (x + y) % 2
+          ? "#3a2e25"
+          : "#3e3128";
       tiles.push(
         <polygon
           key={`${x}-${y}`}
           fill={fill}
-          stroke="#0f1218"
+          stroke={inCabin(x, y) ? "#1c2834" : "#2c231c"}
           points={pts(
             iso(x, y),
             iso(x + 1, y),
@@ -225,13 +238,34 @@ export function Office({
     }
   }
 
-  // Everything that can overlap, sorted far-to-near (painter's order)
-  const items: { depth: number; key: string; el: ReactElement }[] = [
+  const items: Item[] = [
+    ...FURNITURE,
     ...ids.map((id) => ({
       depth: DESKS[id].x + DESKS[id].y + 1.5,
       key: `desk-${id}`,
-      el: <Desk id={id} status={status[id]} />,
+      el: (
+        <Desk
+          x={DESKS[id].x}
+          y={DESKS[id].y}
+          executive={id === "ops-lead"}
+          screen={status[id] === "working" ? STATUS_COLOR.working : null}
+        />
+      ),
     })),
+    ...ids.map((id) => {
+      const s = seat(id);
+      return {
+        depth: s.x + s.y - 0.2,
+        key: `chair-${id}`,
+        el: (
+          <Chair
+            x={s.x}
+            y={s.y}
+            color={id === "ops-lead" ? "#7f1d1d" : "#334155"}
+          />
+        ),
+      };
+    }),
     ...ids.map((id) => ({
       depth: pos[id].x + pos[id].y,
       key: `agent-${id}`,
@@ -248,40 +282,6 @@ export function Office({
         />
       ),
     })),
-    { depth: 7, key: "cabin-front", el: <CabinFront /> },
-    {
-      depth: 19,
-      key: "coffee",
-      el: (
-        <IsoBox
-          x={11.1}
-          y={7.2}
-          w={0.7}
-          d={0.7}
-          h={26}
-          top="#9ca3af"
-          left="#4b5563"
-          right="#6b7280"
-        />
-      ),
-    },
-    // Sofa is drawn last so it covers the agents' legs (looks like they're sitting)
-    {
-      depth: 99,
-      key: "sofa",
-      el: (
-        <IsoBox
-          x={7}
-          y={9.2}
-          w={3.5}
-          d={0.6}
-          h={14}
-          top="#7c3aed"
-          left="#5b21b6"
-          right="#6d28d9"
-        />
-      ),
-    },
   ];
   items.sort((a, b) => a.depth - b.depth);
 
@@ -291,10 +291,23 @@ export function Office({
       viewBox="-330 -70 724 450"
       preserveAspectRatio="xMidYMid meet"
     >
+      <Walls />
       {tiles}
+      <FloorDecor />
       <CabinBack />
       {items.map((i) => (
         <g key={i.key}>{i.el}</g>
+      ))}
+      {ids.map((id) => (
+        <AgentTag
+          key={`tag-${id}`}
+          id={id}
+          status={status[id]}
+          x={pos[id].x}
+          y={pos[id].y}
+          selected={selected === id}
+          onSelect={onSelect}
+        />
       ))}
     </svg>
   );

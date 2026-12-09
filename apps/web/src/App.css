@@ -77,11 +77,19 @@ main {
   stroke-width: 4px;
   stroke-linejoin: round;
 }
-.status-working .body {
+.status-working .status-ring {
   animation: pulse 1.2s ease-in-out infinite;
 }
 .marker {
   animation: bob 1s ease-in-out infinite;
+}
+.led {
+  animation: blink 1.6s steps(2, jump-none) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
 }
 @keyframes pulse {
   50% {
